@@ -7,7 +7,7 @@ import os
 import shutil
 import signal
 import tempfile
-from concurrent.futures import ProcessPoolExecutor, wait
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, wait
 from functools import lru_cache
 from multiprocessing import get_context
 import numpy as np
@@ -17,6 +17,9 @@ from utils.colmap import read_extrinsics_binary, sparse_directory
 
 
 def decode_pool():
+    if os.name == "nt":
+        # The Windows decoder releases the GIL and writes directly into the shared array.
+        return ThreadPoolExecutor(max_workers=min(16, os.cpu_count() or 1))
     pool = ProcessPoolExecutor(max_workers=len(os.sched_getaffinity(0)), mp_context=get_context("fork"),
                                initializer=decode_worker_init)
     pool.submit(int)
@@ -55,7 +58,8 @@ def decode_worker(block, index, path, size, resolution):
         if image.size != size:
             return False
         shape = image_shape(size, resolution)
-        decode_rgb(image, np.ndarray(shape, np.uint8, buffer=shared_block(*block), offset=index * math.prod(shape)))
+        buffer = block if os.name == "nt" else shared_block(*block)
+        decode_rgb(image, np.ndarray(shape, np.uint8, buffer=buffer, offset=index * math.prod(shape)))
     return True
 
 
@@ -77,14 +81,19 @@ class ImagePrefetch:
         with Image.open(paths[0]) as image:
             size = image.size
         self.shape = image_shape(size, self.resolution)
-        folder = "/dev/shm"
-        needed, free = len(paths) * math.prod(self.shape), shutil.disk_usage(folder).free
-        if needed > free:
-            raise OSError(errno.ENOSPC, f"Free space must be at least {needed} bytes, got {free}", folder)
-        self.file = tempfile.TemporaryFile(dir=folder)
-        self.file.truncate(needed)
-        self.block = mmap.mmap(self.file.fileno(), 0)
-        block = f"/proc/{os.getpid()}/fd/{self.file.fileno()}", os.fstat(self.file.fileno()).st_ino
+        needed = len(paths) * math.prod(self.shape)
+        if os.name == "nt":
+            self.file = None
+            self.block = block = mmap.mmap(-1, needed)
+        else:
+            folder = "/dev/shm"
+            free = shutil.disk_usage(folder).free
+            if needed > free:
+                raise OSError(errno.ENOSPC, f"Free space must be at least {needed} bytes, got {free}", folder)
+            self.file = tempfile.TemporaryFile(dir=folder)
+            self.file.truncate(needed)
+            self.block = mmap.mmap(self.file.fileno(), 0)
+            block = f"/proc/{os.getpid()}/fd/{self.file.fileno()}", os.fstat(self.file.fileno()).st_ino
         for index, path in enumerate(paths):
             self.pending[path] = index, self.pool.submit(decode_worker, block, index, path, size, self.resolution)
 
@@ -98,4 +107,5 @@ class ImagePrefetch:
         if self.pending:
             wait([future for _, future in self.pending.values()])
             self.block.close()
-            self.file.close()
+            if self.file is not None:
+                self.file.close()

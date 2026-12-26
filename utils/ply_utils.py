@@ -45,10 +45,10 @@ def read_ply(path):
     elements = []
     with open(path, 'rb') as file:
         line = file.readline(max_header_line)
-        if line != b'ply\n':
+        if line not in (b'ply\n', b'ply\r\n'):
             refuse("first line", b'ply\n', line)
         line = file.readline(max_header_line)
-        if line != b'format binary_little_endian 1.0\n':
+        if line not in (b'format binary_little_endian 1.0\n', b'format binary_little_endian 1.0\r\n'):
             refuse("format line", b'format binary_little_endian 1.0\n', line)
         while True:
             line = file.readline(max_header_line)
@@ -64,9 +64,12 @@ def read_ply(path):
             else:
                 refuse("header line", "an element or a scalar property", line)
         offset = file.tell()
+        length = os.fstat(file.fileno()).st_size
         out = {}
         for name, count, properties in elements:
             dtype = np.dtype(properties)
+            if not dtype.itemsize or offset + count * dtype.itemsize > length:
+                raise ValueError(f"{path}: missing or truncated PLY data for {name}")
             out[name] = np.memmap(file, dtype, 'c', offset, (count,)) if count else np.empty(0, dtype)
             offset += count * dtype.itemsize
     return out

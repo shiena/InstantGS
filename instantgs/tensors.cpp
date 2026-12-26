@@ -1,6 +1,8 @@
 #include <cuda.h>
 #include <cuda_runtime_api.h>
+#ifndef _WIN32
 #include <dlfcn.h>
+#endif
 #include <cstdint>
 #include <initializer_list>
 #include <memory>
@@ -24,6 +26,9 @@ namespace
 {
 constexpr double kScratchHeadroom = 0.125;
 
+#ifdef _WIN32
+#define DRIVER(name) (&name)
+#else
 template <typename Entry>
 Entry driverEntry(const char* name)
 {
@@ -33,6 +38,7 @@ Entry driverEntry(const char* name)
 	return reinterpret_cast<Entry>(entry);
 }
 #define DRIVER(name) driverEntry<decltype(&name)>(#name)
+#endif
 
 const char* driverErrorString(const CUresult result)
 {
@@ -428,6 +434,8 @@ at::Tensor renderForward(const at::Tensor& background, const GaussianParameters&
 	return color_buffer;
 }
 
-template RenderForward renderForward<FORWARD::Variant::kRender>;
-template RenderForward renderForward<FORWARD::Variant::kRenderFP16>;
+template at::Tensor renderForward<FORWARD::Variant::kRender>(const at::Tensor&, const GaussianParameters&,
+	const Camera&, int, float, ForwardScratch&, const at::Tensor&, float);
+template at::Tensor renderForward<FORWARD::Variant::kRenderFP16>(const at::Tensor&, const GaussianParameters&,
+	const Camera&, int, float, ForwardScratch&, const at::Tensor&, float);
 }

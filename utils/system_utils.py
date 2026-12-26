@@ -27,7 +27,8 @@ def search_for_max_iteration(model_path):
 
 
 def worker_count(jobs):
-    return max(1, min(len(os.sched_getaffinity(0)), jobs))
+    cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    return max(1, min(cpus, jobs))
 
 
 def exit_process():

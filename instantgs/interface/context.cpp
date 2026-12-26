@@ -1,6 +1,8 @@
 #include <Python.h>
 #include <cuda.h>
+#ifndef _WIN32
 #include <dlfcn.h>
+#endif
 #include <stdexcept>
 #include <string>
 
@@ -12,6 +14,17 @@ struct ReleaseGIL
 	~ReleaseGIL() { PyEval_RestoreThread(state); }
 };
 
+#ifdef _WIN32
+void checked(CUresult status, const char* name)
+{
+	if (status != CUDA_SUCCESS)
+	{
+		const char* text = "unknown error";
+		cuGetErrorString(status, &text);
+		throw std::runtime_error(std::string(name) + ": " + text);
+	}
+}
+#else
 template <typename Function, typename... Args>
 void driverCall(void* driver, const char* name, Args... args)
 {
@@ -26,6 +39,7 @@ void driverCall(void* driver, const char* name, Args... args)
 		throw std::runtime_error(std::string(name) + ": " + text);
 	}
 }
+#endif
 
 PyObject* retainCudaContext(PyObject*, PyObject* args)
 {
@@ -36,17 +50,23 @@ PyObject* retainCudaContext(PyObject*, PyObject* args)
 	try
 	{
 		const ReleaseGIL unlocked;
+		CUdevice device;
+		CUcontext context;
+#ifdef _WIN32
+		checked(cuInit(0), "cuInit");
+		checked(cuDeviceGet(&device, ordinal), "cuDeviceGet");
+		checked(cuDevicePrimaryCtxRetain(&context, device), "cuDevicePrimaryCtxRetain");
+#else
 		static void* const driver = [] {
 			void* library = dlopen("libcuda.so.1", RTLD_NOW | RTLD_LOCAL);
 			if (!library)
 				throw std::runtime_error(dlerror());
 			return library;
 		}();
-		CUdevice device;
-		CUcontext context;
 		driverCall<decltype(&cuInit)>(driver, "cuInit", 0u);
 		driverCall<decltype(&cuDeviceGet)>(driver, "cuDeviceGet", &device, ordinal);
 		driverCall<decltype(&cuDevicePrimaryCtxRetain)>(driver, "cuDevicePrimaryCtxRetain", &context, device);
+#endif
 	}
 	catch (const std::exception& error)
 	{

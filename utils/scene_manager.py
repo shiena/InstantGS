@@ -17,7 +17,8 @@ class SceneManager:
         return prefetch, cam_extrinsics
 
     def __iter__(self):
-        os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+        if os.name != "nt":
+            os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
         with ThreadPoolExecutor(max_workers=1) as pool:
             ready = pool.submit(retain_cuda_context)
             import torch

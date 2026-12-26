@@ -843,7 +843,7 @@ void BACKWARD::render(int B, const uint2* ranges, const uint32_t* point_list,
 
 void BACKWARD::loadTrainingKernels(int B, RenderVariant launched_variant)
 {
-	constexpr const char* kLoad = "backward kernel load";
+	static constexpr const char* kLoad = "backward kernel load";
 	loadKernels(kLoad, B > 1 ? renderKernel<true>(launched_variant) : renderKernel<false>(launched_variant));
 	dispatchBatch<1>(B, [](auto b) {
 		constexpr int batch = decltype(b)::value;

@@ -14,12 +14,10 @@ constexpr at::ScalarType renderImageDtype(FORWARD::Variant variant)
 struct Camera;
 struct ForwardScratch;
 
-using RenderForward = at::Tensor(const at::Tensor& background, const GaussianParameters& parameters,
+template <FORWARD::Variant VARIANT>
+at::Tensor renderForward(const at::Tensor& background, const GaussianParameters& parameters,
 	const Camera& camera, int degree, float compact_box_mult,
 	ForwardScratch& scratch, const at::Tensor& out, float depth_scale);
-
-template <FORWARD::Variant VARIANT>
-RenderForward renderForward;
 }
 
 void ReserveStateBufferCUDA(at::Tensor& buffer, const int64_t n, const char* field);
