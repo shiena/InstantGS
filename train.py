@@ -28,7 +28,10 @@ def train(args, scene_manager):
     density_iterations = schedule.density_iterations
     scene = Scene(args, gaussians, schedule=schedule, prefetch=scene_manager.prefetch,
                   cam_extrinsics=scene_manager.cam_extrinsics)
-    training_state = prepare_training_state(scene, args, schedule)
+    plan = schedule.compile(args, scene.cameras_extent)
+    targets = schedule.split_targets(args, plan.density_plan)
+    training_state = prepare_training_state(scene, args, schedule, plan=plan)
+    decisions = []
     print(f'Structure tensor time: {training_state.structure_tensor_time_sec:.4f}s')
     wait(lpips)
 
@@ -37,7 +40,14 @@ def train(args, scene_manager):
     for iteration in range(1, args.iterations):
         training_state.train_step(iteration)
         if iteration in density_iterations:
-            training_state.densify_and_prune(iteration)
+            run_event = True
+            if iteration in targets:
+                # Reading the live tensor shape does not synchronize CUDA.
+                count = gaussians.get_xyz.shape[0]
+                run_event = count < targets[iteration]
+                decisions.append(dict(iteration=iteration, points=count, target=targets[iteration], split=run_event))
+            if run_event:
+                training_state.densify_and_prune(iteration)
         if iteration % 100 == 0:
             progress_bar.update(100)
     progress_bar.close()
@@ -45,8 +55,8 @@ def train(args, scene_manager):
     train_time = perf_counter() - train_wall_start
 
     peak_memory_bytes = torch.cuda.max_memory_allocated() - resident_bytes + training_state.state_buffer_bytes
-    report_training_stats(args.model_path, args.iterations, gaussians.get_xyz.shape[0], train_time, peak_memory_bytes,
-                          training_state.structure_tensor_time_sec)
+    report_training_stats(args, gaussians.get_xyz.shape[0], train_time, peak_memory_bytes,
+                          training_state.structure_tensor_time_sec, decisions)
     scene_manager.prefetch_next()
     training_state.release_buffers()
     gaussians.release_training_storage()
@@ -69,14 +79,16 @@ def prepare_output_and_config(args):
         json.dump(vars(args), config, indent=2)
 
 
-def report_training_stats(model_path, iteration, gaussian_number, train_time, peak_memory_bytes,
-                          structure_tensor_time_sec):
+def report_training_stats(args, gaussian_number, train_time, peak_memory_bytes, structure_tensor_time_sec, decisions):
     print(f'Gaussian number: {gaussian_number}')
     print(f'Training time: {train_time}')
-    update_results_json(model_path, f"ours_{iteration}", {
+    stats = {
         'train_time_sec': train_time, 'gaussian_number': gaussian_number,
         'peak_memory_bytes': peak_memory_bytes,
-        'structure_tensor_time_sec': structure_tensor_time_sec}, replace=True)
+        'structure_tensor_time_sec': structure_tensor_time_sec}
+    if args.target_splats is not None:
+        stats.update(target_splats=args.target_splats, axis_decisions=decisions)
+    update_results_json(args.model_path, f"ours_{args.iterations}", stats, replace=True)
 
 
 def evaluate(scene, compact_box_mult, skip_lpips, *, quiet=False):

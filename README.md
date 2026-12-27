@@ -41,6 +41,13 @@ $env:PYTHONPATH = "$PWD/build-win;$PWD"
 python -X utf8 train.py -s C:\data\room -i images_2 -m C:\output\room
 ```
 
+For optional adaptive densification, add `--target_splats 100000`. At each
+standalone long-axis split, the live point count is compared with a target
+that increases linearly over the densification period. Structure updates,
+pruning, opacity resets and resource transitions still run on schedule.
+`results.json` records these decisions. The final model can exceed the
+target. Use the SplatFlow export limit for a strict cap.
+
 The build targets the first visible GPU and tests all three Python extensions.
 Use `-Jobs 2` to override the CPU and available memory estimate. The image loader
 uses Windows Imaging Component. The Windows preview ships in SplatFlow's GUI.

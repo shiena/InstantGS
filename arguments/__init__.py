@@ -66,6 +66,8 @@ def add_training_arguments(parser):
     group.add_argument("--densification_interval", type=int, default=40)
     group.add_argument("--densify_from_iter", type=int, default=60)
     group.add_argument("--densify_until_iter", type=int, default=700)
+    group.add_argument("--target_splats", type=int, default=None,
+                       help="pace optional long-axis splits toward a point target; does not cap the saved model")
     group.add_argument("--densify_grad_abs_threshold", type=float, default=0.0005)
     group.add_argument("--densify_grad_consistency_threshold_mult", type=float, default=1.5)
     group.add_argument("--densify_prune_min_opacity", type=float, default=0.005)
@@ -197,6 +199,8 @@ def check_arguments(jobs):
             check_option(not steps or steps[0] >= 1 and strictly_increasing(steps), name,
                          "at least 1 and strictly increasing", steps)
         structure = densification_range(opt, opt.structure_densification_interval)
+        if opt.target_splats is not None:
+            check_option(opt.target_splats > 0, "--target_splats", "a positive integer", opt.target_splats)
         check_option(not (opt.optimizer_prune_fraction and structure and structure[-1] > 32767),
                      "--optimizer_prune_fraction", "0 with structure densification after iteration 32767",
                      opt.optimizer_prune_fraction)

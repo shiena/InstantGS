@@ -16,6 +16,31 @@ class TrainingSchedule(NamedTuple):
     density_iterations: dict[int, DensityEvent]
     iteration_plan: list[tuple[int, int]]
 
+    def split_targets(self, opt, plan):
+        """Only standalone long-axis events can be skipped by the training loop."""
+        if opt.target_splats is None:
+            return {}
+        start = max(0, opt.densify_from_iter)
+        stop = min(opt.iterations, opt.densify_until_iter)
+        targets = {}
+        span = stop - start
+        if span <= 0:
+            return targets
+        views = 0
+        for i in range(1, stop):
+            views += self.iteration_plan[i][0]
+            step = plan.steps[i]
+            # A skipped split also skips clearing the 16-bit gradient counters.
+            if views >= 65536:
+                raise ValueError("Adaptive density statistics must span fewer than 65536 views")
+            if (step.kind == DensityKind.LONG_AXIS and step.opacity_decay_placement == OpacityDecayPlacement.NONE
+                    and step.ema_order == EmaOrder.NONE and i != plan.downscaled_release_iteration):
+                # Round up the linear point budget using integer arithmetic.
+                targets[i] = (opt.target_splats * (i - start) + span - 1) // span
+            elif step.kind != DensityKind.NONE:
+                views = 0
+        return targets
+
     def compile(self, opt, extent):
         events = self.density_iterations
         structure_until = max((i for i, event in events.items() if event.structure_densify), default=-1)

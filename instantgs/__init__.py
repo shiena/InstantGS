@@ -10,9 +10,10 @@ C1 = 0.01 ** 2
 C2 = 0.03 ** 2
 
 
-def prepare_training_state(scene, opt, schedule):
+def prepare_training_state(scene, opt, schedule, *, plan=None):
     gaussians = scene.gaussians
-    plan = schedule.compile(opt, scene.cameras_extent)
+    if plan is None:
+        plan = schedule.compile(opt, scene.cameras_extent)
     camera_batches = scene.train_cameras.sample_camera_batches(schedule, opt.iterations)
     return TrainingState.prepare(gaussians.training_storage, gaussians.active_sh_degree_ref, scene.background,
                                  scene.bg_color, scene.cameras_extent, opt, plan, torch.initial_seed(),
