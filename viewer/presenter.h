@@ -38,15 +38,13 @@ public:
     int frames_in_flight() const { return kFrames; }
 
     // The swapchain on surface at (width, height), in FIFO order (vertical sync).
-    void init_window(VkCore& vk, VkSurfaceKHR surface, int width, int height, VkExtent2D render_size = {},
-                     bool allow_readback = false);
+    void init_window(VkCore& vk, VkSurfaceKHR surface, int width, int height, VkExtent2D render_size = {});
     void destroy();
 
     // Begin N+1 before submitting N so its render overlaps the deferred count check.
     // Acquire waits for the old slot fence before recording new commands.
     void begin(WinFrame& f, const RenderFn& render);
-    void acquire_record(WinFrame& f, const OverlayFn& overlay, const GraphicsFrame& draw = {},
-                        VkBuffer readback = VK_NULL_HANDLE);
+    void acquire_record(WinFrame& f, const OverlayFn& overlay, const GraphicsFrame& draw = {});
     void submit(WinFrame& f, const ResolveFn& resolve);      // the renderer's resolve, then the copy's submit
     bool present(WinFrame& f);                               // false: out of date or suboptimal (resize)
     void drain();   // waits for every frame in flight
@@ -55,7 +53,6 @@ public:
     const FrameTiming& last_timing() const { return last_; }
     int width() const { return width_; }
     int height() const { return height_; }
-    VkFormat format() const { return format_; }
     VkRenderPass render_pass() const { return render_pass_; }
     uint32_t image_count() const { return (uint32_t)images_.size(); }
     uint32_t min_image_count() const { return min_images_; }
@@ -82,7 +79,6 @@ private:
     cudaStream_t stream_ = nullptr;
     int width_ = 0, height_ = 0;
     VkExtent2D source_{};
-    bool allow_readback_ = false;
 
     struct Slot {
         VkCommandBuffer cb = VK_NULL_HANDLE;
