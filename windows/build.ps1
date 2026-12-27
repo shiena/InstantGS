@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)][string]$BuildRoot,
     [Parameter(Mandatory)][string]$Python,
     [Parameter(Mandatory)][string]$Toolkit,
-    [ValidateRange(1, 64)][int]$Jobs = 6
+    [ValidateRange(0, 64)][int]$Jobs = 0
 )
 $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
@@ -24,5 +24,6 @@ if ([int]$arch -lt 80) { throw "InstantGS requires compute capability 8.0 or new
 cmake.exe -G Ninja -S $PSScriptRoot -B $BuildRoot "-DCMAKE_BUILD_TYPE=Release" `
     "-DCMAKE_CXX_COMPILER=cl" "-DCMAKE_CUDA_COMPILER=$Toolkit/bin/nvcc.exe" `
     "-DCMAKE_CUDA_ARCHITECTURES=$arch-real" "-DPython_EXECUTABLE=$Python"
+$Jobs = & "$PSScriptRoot/build-jobs.ps1" $Jobs
 cmake.exe --build $BuildRoot --parallel $Jobs
 & $Python -B "$PSScriptRoot/test_modules.py" $BuildRoot

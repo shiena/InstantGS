@@ -14,13 +14,14 @@ import numpy as np
 from PIL import Image
 from instantgs_image_loader import decode_image
 from utils.colmap import read_extrinsics_binary, sparse_directory
+from utils.system_utils import cpu_count
 
 
 def decode_pool():
     if os.name == "nt":
         # The Windows decoder releases the GIL and writes directly into the shared array.
-        return ThreadPoolExecutor(max_workers=min(16, os.cpu_count() or 1))
-    pool = ProcessPoolExecutor(max_workers=len(os.sched_getaffinity(0)), mp_context=get_context("fork"),
+        return ThreadPoolExecutor(max_workers=cpu_count())
+    pool = ProcessPoolExecutor(max_workers=cpu_count(), mp_context=get_context("fork"),
                                initializer=decode_worker_init)
     pool.submit(int)
     return pool
