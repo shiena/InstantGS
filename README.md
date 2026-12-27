@@ -47,6 +47,11 @@ uses Windows Imaging Component. The Windows preview ships in SplatFlow's GUI.
 CUDA 12.8 compiles the loss kernel directly for SM 120. Only CUDA 12.9 uses
 the PTX workaround on that architecture.
 
+Source, toolkit, Python and output directories can contain Unicode characters.
+During Windows builds the script temporarily maps those paths to free drive
+letters for nvcc and removes the mappings when it exits. Run the build script
+again to rebuild, since the generated Ninja files can reference those aliases.
+
 ### Linux
 
 Requires Linux, an NVIDIA GPU of compute capability 8.0 (Ampere) or newer and driver 575 or newer. The conda
