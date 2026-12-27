@@ -49,8 +49,10 @@ void Presenter::create_frames() {
     }
 }
 
-void Presenter::init_window(VkCore& vk, VkSurfaceKHR surface, int width, int height, VkExtent2D render_size) {
+void Presenter::init_window(VkCore& vk, VkSurfaceKHR surface, int width, int height, VkExtent2D render_size,
+                            bool allow_readback) {
     vk_ = &vk;
+    allow_readback_ = allow_readback;
     surface_ = surface;
     uint32_t n = 0;
     vk_check(vkGetPhysicalDeviceSurfaceFormatsKHR(vk.phys, surface, &n, nullptr), "surface formats");
@@ -128,6 +130,11 @@ void Presenter::create_swapchain(int width, int height, VkExtent2D render_size) 
     ci.imageExtent = extent;
     ci.imageArrayLayers = 1;
     ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    if (allow_readback_) {
+        if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT))
+            throw std::runtime_error("Cannot capture swapchain images on this surface");
+        ci.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    }
     ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
     ci.preTransform = caps.currentTransform;
     ci.compositeAlpha = (caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR)
@@ -295,7 +302,8 @@ void Presenter::record_scene(VkCommandBuffer cb, const WinFrame& f, VkImage targ
     draw.graphics->record(cb, draw, graphics_target_, f.image, size);
 }
 
-void Presenter::acquire_record(WinFrame& f, const OverlayFn& overlay, const GraphicsFrame& draw) {
+void Presenter::acquire_record(WinFrame& f, const OverlayFn& overlay, const GraphicsFrame& draw, VkBuffer readback) {
+    if (readback && !allow_readback_) throw std::logic_error("Frame readback was not enabled");
     Slot& s = slots_[f.slot];
     retire(s);
     s.frame = f.frame;
@@ -317,6 +325,25 @@ void Presenter::acquire_record(WinFrame& f, const OverlayFn& overlay, const Grap
     vkCmdBeginRenderPass(s.cb, &rb, VK_SUBPASS_CONTENTS_INLINE);
     if (overlay) overlay(s.cb);
     vkCmdEndRenderPass(s.cb);
+    if (readback) {
+        // Capture the actual swapchain format and scaling, before presentation.
+        // The caller supplies a tightly packed width * height * 4 transfer buffer.
+        const auto target = images_[f.image];
+        image_barrier(s.cb, target, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                      VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT,
+                      VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+        VkBufferImageCopy region{};
+        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        region.imageExtent = {(uint32_t)width_, (uint32_t)height_, 1};
+        vkCmdCopyImageToBuffer(s.cb, target, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readback, 1, &region);
+        VkMemoryBarrier host{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
+        host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+        vkCmdPipelineBarrier(s.cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT,
+                             0, 1, &host, 0, nullptr, 0, nullptr);
+        image_barrier(s.cb, target, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                      VK_ACCESS_TRANSFER_READ_BIT, 0, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT);
+    }
     vk_check(vkEndCommandBuffer(s.cb), "vkEndCommandBuffer");
 }
 
