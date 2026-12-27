@@ -26,6 +26,29 @@ algorithm and its GPU execution.
 
 ## Installation
 
+### Windows (feat/msvc)
+
+Use x64 Visual Studio 2022 with Desktop development with C++, PowerShell 7.3+,
+CMake 3.25+, Ninja, Python 3.11, PyTorch 2.8.0+cu128 and an NVIDIA GPU of
+compute capability 8.0 or later. The [SplatFlow setup script](https://github.com/shiena/splatflow/blob/main/converter/cli/setup-windows.ps1)
+uses uv and downloads the CUDA 12.8.1 build components with checksum verification.
+Alternatively, with the Python dependencies and toolkit already installed, run
+the following from this checkout.
+
+```powershell
+./windows/build.ps1 -BuildRoot "$PWD/build-win" -Python (Get-Command python.exe).Source -Toolkit $env:CUDA_PATH
+$env:PYTHONPATH = "$PWD/build-win;$PWD"
+python -X utf8 train.py -s C:\data\room -i images_2 -m C:\output\room
+```
+
+The build targets the first visible GPU and tests all three Python extensions.
+Use `-Jobs 2` to override the CPU and available memory estimate. The image loader
+uses Windows Imaging Component. The Windows preview ships in SplatFlow's GUI.
+CUDA 12.8 compiles the loss kernel directly for SM 120. Only CUDA 12.9 uses
+the PTX workaround on that architecture.
+
+### Linux
+
 Requires Linux, an NVIDIA GPU of compute capability 8.0 (Ampere) or newer and driver 575 or newer. The conda
 environment brings CUDA 12.9, PyTorch 2.8 and the compiler, so no system CUDA toolkit is needed; creating it
 compiles the CUDA extensions and the viewer for your GPU.
