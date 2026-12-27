@@ -20,8 +20,13 @@ struct VkCore {
     uint32_t queue_family = 0;
     VkQueue queue = VK_NULL_HANDLE;
     VkCommandPool pool = VK_NULL_HANDLE;
+#ifdef _WIN32
+    PFN_vkVoidFunction get_memory_win32_handle = nullptr;
+    PFN_vkVoidFunction get_semaphore_win32_handle = nullptr;
+#else
     PFN_vkGetMemoryFdKHR get_memory_fd = nullptr;
     PFN_vkGetSemaphoreFdKHR get_semaphore_fd = nullptr;
+#endif
 
     // instance_extensions: e.g. GLFW's surface extensions.
     void create_instance(const std::vector<const char*>& instance_extensions);
