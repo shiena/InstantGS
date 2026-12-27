@@ -10,7 +10,7 @@ file(TO_CMAKE_PATH "$ENV{CUDA_PATH}" toolkit)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED YES)
 add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
-add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/bigobj;/utf-8;/fp:precise>")
+add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/bigobj;/utf-8;/fp:precise;/permissive-;/Zc:__cplusplus>")
 
 # Match cl's raw localized /showIncludes prefix even on UTF-8 consoles with a
 # non-UTF-8 system code page. Ninja uses this to track header dependencies.
@@ -27,7 +27,8 @@ endif()
 file(GLOB_RECURSE kernels CONFIGURE_DEPENDS "${src}/*.cu")
 # CUDA 12.9 ptxas on Windows crashes for this kernel on SM 120. The driver
 # assembles its PTX on first use. All other kernels are compiled ahead of time.
-if(CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 13 AND CMAKE_CUDA_ARCHITECTURES STREQUAL "120-real")
+if(CMAKE_CUDA_COMPILER_VERSION VERSION_GREATER_EQUAL 12.9 AND
+   CMAKE_CUDA_COMPILER_VERSION VERSION_LESS 13 AND CMAKE_CUDA_ARCHITECTURES STREQUAL "120-real")
     list(FILTER kernels EXCLUDE REGEX "/loss\\.cu$")
     add_library(instantgs_loss OBJECT "${src}/training/loss.cu")
     set_property(TARGET instantgs_loss PROPERTY CUDA_ARCHITECTURES 120-virtual)
@@ -37,7 +38,7 @@ add_library(instantgs_kernels STATIC ${kernels})
 foreach(target instantgs_kernels instantgs_loss)
     if(TARGET ${target})
         target_include_directories(${target} PRIVATE "${src}")
-        target_compile_options(${target} PRIVATE -O3 --expt-relaxed-constexpr -Xcompiler=/bigobj)
+        target_compile_options(${target} PRIVATE -O3 --expt-relaxed-constexpr -Xcompiler=/bigobj -Xcompiler=/permissive- -Xcompiler=/Zc:__cplusplus)
         set_target_properties(${target} PROPERTIES CUDA_STANDARD 17 CUDA_STANDARD_REQUIRED YES
             CUDA_RUNTIME_LIBRARY Shared)
     endif()

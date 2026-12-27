@@ -22,8 +22,11 @@ using pair_capacity::throwIfOverflowed;
 static int getHigherMsb(unsigned int n)
 {
 #ifdef _MSC_VER
-	unsigned long msb;
-	return _BitScanReverse(&msb, n) ? int(msb) + 1 : 0;
+	if (n == 0u)
+		return 0;
+	unsigned long idx = 0;
+	_BitScanReverse(&idx, n);
+	return static_cast<int>(idx + 1);
 #else
 	return n == 0u ? 0 : 32 - __builtin_clz(n);
 #endif

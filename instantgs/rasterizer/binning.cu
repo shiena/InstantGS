@@ -619,7 +619,7 @@ void CudaRasterizer::recordBucketWorkOrder(launch_graph::List& list, const Image
 
 void CudaRasterizer::loadTrainingKernels(int B, const LoadScratch& scratch)
 {
-	static constexpr const char* kLoad = "rasterizer kernel load";
+	constexpr const char* kLoad = "rasterizer kernel load";
 	loadKernels(kLoad, fillPrologueCUDA, identifyTileRangesAndRankTies, countTileBucketsCUDA<true>,
 		publishPairCountCUDA, bucketWorkOrderCUDA);
 	dispatchBatch<1>(B, [](auto b) {
