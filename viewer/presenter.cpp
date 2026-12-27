@@ -49,7 +49,7 @@ void Presenter::create_frames() {
     }
 }
 
-void Presenter::init_window(VkCore& vk, VkSurfaceKHR surface, int width, int height) {
+void Presenter::init_window(VkCore& vk, VkSurfaceKHR surface, int width, int height, VkExtent2D render_size) {
     vk_ = &vk;
     surface_ = surface;
     uint32_t n = 0;
@@ -96,10 +96,10 @@ void Presenter::init_window(VkCore& vk, VkSurfaceKHR surface, int width, int hei
     vk_check(vkCreateRenderPass(vk.device, &rp, nullptr, &render_pass_), "vkCreateRenderPass");
 
     create_frames();
-    create_swapchain(width, height);
+    create_swapchain(width, height, render_size);
 }
 
-void Presenter::create_swapchain(int width, int height) {
+void Presenter::create_swapchain(int width, int height, VkExtent2D render_size) {
     VkSurfaceCapabilitiesKHR caps;
     vk_check(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(vk_->phys, surface_, &caps), "surface capabilities");
     if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT))
@@ -111,7 +111,14 @@ void Presenter::create_swapchain(int width, int height) {
     }
     width_ = (int)extent.width;
     height_ = (int)extent.height;
-    min_images_ = caps.minImageCount + 3;
+    source_ = render_size.width && render_size.height ? render_size : extent;
+    if (source_.width != extent.width || source_.height != extent.height) {
+        VkFormatProperties props{};
+        vkGetPhysicalDeviceFormatProperties(vk_->phys, VK_FORMAT_R8G8B8A8_UNORM, &props);
+        if (!(props.linearTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT))
+            throw std::runtime_error("Linear filtering unavailable for the shared RGBA8 image");
+    }
+    min_images_ = caps.minImageCount + (kFrames <= 3 ? 1 : 3);
     if (caps.maxImageCount > 0) min_images_ = std::min(min_images_, caps.maxImageCount);
     VkSwapchainCreateInfoKHR ci{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
     ci.surface = surface_;
@@ -157,7 +164,7 @@ void Presenter::create_swapchain(int width, int height) {
         vk_check(vkCreateSemaphore(vk_->device, &si, nullptr, &sem), "vkCreateSemaphore");
         render_done_.push_back(sem);
     }
-    for (SharedImage& im : shared_) im.create(*vk_, width_, height_);
+    for (SharedImage& im : shared_) im.create(*vk_, source_.width, source_.height);
 }
 
 void Presenter::destroy_swapchain() {
@@ -174,12 +181,12 @@ void Presenter::destroy_swapchain() {
     for (SharedImage& im : shared_) im.destroy(*vk_);
 }
 
-void Presenter::resize(int width, int height) {
+void Presenter::resize(int width, int height, VkExtent2D render_size) {
     vkDeviceWaitIdle(vk_->device);
     cuda_check(cudaStreamSynchronize(stream_), "cudaStreamSynchronize (resize)");
     drain();
     destroy_swapchain();
-    create_swapchain(width, height);
+    create_swapchain(width, height, render_size);
 }
 
 void Presenter::retire(Slot& s) {
@@ -210,10 +217,11 @@ void Presenter::record_copy(VkCommandBuffer cb, int slot, VkImage target) {
     VkImageBlit region{};
     region.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     region.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    region.srcOffsets[1] = {width_, height_, 1};
+    region.srcOffsets[1] = {(int)source_.width, (int)source_.height, 1};
     region.dstOffsets[1] = {width_, height_, 1};
     vkCmdBlitImage(cb, src, VK_IMAGE_LAYOUT_GENERAL, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region,
-                   VK_FILTER_NEAREST);
+                   source_.width == (uint32_t)width_ && source_.height == (uint32_t)height_
+                       ? VK_FILTER_NEAREST : VK_FILTER_LINEAR);
     shared_image_barrier(cb, *vk_, src, false);
 }
 
@@ -266,7 +274,7 @@ void Presenter::begin(WinFrame& f, const RenderFn& render) {
     const int r = f.frame % kRing;
     SharedImage& im = shared_[f.slot];
     cuda_check(cudaEventRecord(ev_start_[r], stream_), "cudaEventRecord");
-    render(im.cuda_ptr, (size_t)im.pitch, width_, height_, stream_);
+    render(im.cuda_ptr, (size_t)im.pitch, source_.width, source_.height, stream_);
     cuda_check(cudaEventRecord(ev_end_[r], stream_), "cudaEventRecord");
     f.ready = signal_rendered();
 }

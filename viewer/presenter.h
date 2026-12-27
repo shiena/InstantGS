@@ -29,11 +29,16 @@ struct WinFrame {
 
 class Presenter {
 public:
+#ifdef IGS_PRESENT_FRAMES
+    static constexpr int kFrames = IGS_PRESENT_FRAMES;
+    static_assert(kFrames >= 2);
+#else
     static constexpr int kFrames = 6;
+#endif
     int frames_in_flight() const { return kFrames; }
 
     // The swapchain on surface at (width, height), in FIFO order (vertical sync).
-    void init_window(VkCore& vk, VkSurfaceKHR surface, int width, int height);
+    void init_window(VkCore& vk, VkSurfaceKHR surface, int width, int height, VkExtent2D render_size = {});
     void destroy();
 
     // Begin N+1 before submitting N so its render overlaps the deferred count check.
@@ -43,7 +48,7 @@ public:
     void submit(WinFrame& f, const ResolveFn& resolve);      // the renderer's resolve, then the copy's submit
     bool present(WinFrame& f);                               // false: out of date or suboptimal (resize)
     void drain();   // waits for every frame in flight
-    void resize(int width, int height);
+    void resize(int width, int height, VkExtent2D render_size = {});
 
     const FrameTiming& last_timing() const { return last_; }
     int width() const { return width_; }
@@ -73,6 +78,7 @@ private:
     uint64_t rendered_count_ = 0;
     cudaStream_t stream_ = nullptr;
     int width_ = 0, height_ = 0;
+    VkExtent2D source_{};
 
     struct Slot {
         VkCommandBuffer cb = VK_NULL_HANDLE;
@@ -90,7 +96,7 @@ private:
     FrameTiming last_;
 
     void create_frames();
-    void create_swapchain(int width, int height);
+    void create_swapchain(int width, int height, VkExtent2D render_size);
     void destroy_swapchain();
     // Waits the slot's fence and harvests its timings.
     void retire(Slot& s);
