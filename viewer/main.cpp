@@ -7,6 +7,7 @@
 #include "window.h"
 #include "camera.h"
 #include "renderer.h"
+#include "paths.h"
 
 namespace {
 constexpr auto usage = "instantgs-viewer -m MODEL [--iteration N] [--device N]";
@@ -26,13 +27,19 @@ int number(const std::string& option, const std::string& text) {
 }
 }
 
+#ifdef _WIN32
+int wmain(int argc, wchar_t** argv) {
+    auto arg = [&](int i) { return igs::path_utf8(argv[i]); };
+#else
 int main(int argc, char** argv) {
+    auto arg = [&](int i) { return std::string(argv[i]); };
+#endif
     try {
         std::string path;
         int iteration = -1;
         igs::WindowSpec window;
         for (int i = 1; i < argc; ++i) {
-            const std::string key = argv[i];
+            const std::string key = arg(i);
             if (key == "--help" || key == "-h") {
                 std::cout << usage << "\nOpen an InstantGS model. Defaults to the latest saved iteration on GPU 0.\n";
                 return 0;
@@ -41,8 +48,8 @@ int main(int argc, char** argv) {
             if (!model && key != "--iteration" && key != "--device")
                 option_error("unrecognized arguments: " + key);
             if (++i >= argc) option_error("argument " + key + ": expected one argument");
-            if (model) path = argv[i];
-            else (key == "--device" ? window.device : iteration) = number(key, argv[i]);
+            if (model) path = arg(i);
+            else (key == "--device" ? window.device : iteration) = number(key, arg(i));
         }
         if (path.empty()) option_error("the following arguments are required: -m/--model_path");
         const auto model = igs::load_model_folder(path, iteration);

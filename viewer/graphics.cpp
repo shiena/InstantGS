@@ -1,4 +1,5 @@
 #include "graphics.h"
+#include "paths.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -29,16 +30,16 @@ struct Shader {
     VkShaderModule module = VK_NULL_HANDLE;
 
     Shader(VkDevice d, const char* name) : device(d) {
-        const auto path = std::filesystem::read_symlink("/proc/self/exe").parent_path() / "shaders" / name;
+        const auto path = executable_directory() / "shaders" / name;
         std::ifstream file(path, std::ios::binary | std::ios::ate);
         const std::streamoff bytes = file.tellg();
         if (bytes <= 0 || bytes % 4)
-            throw std::runtime_error(bytes < 0 ? std::string(std::strerror(errno)) + ": '" + path.string() + "'"
-                                               : path.string() + ": size must be a positive multiple of 4, got " +
+            throw std::runtime_error(bytes < 0 ? std::string(std::strerror(errno)) + ": '" + path_utf8(path) + "'"
+                                               : path_utf8(path) + ": size must be a positive multiple of 4, got " +
                                                      std::to_string(bytes));
         std::vector<uint32_t> code(bytes / 4);
         if (!file.seekg(0).read(reinterpret_cast<char*>(code.data()), bytes))
-            throw std::runtime_error(std::string(std::strerror(errno)) + ": '" + path.string() + "'");
+            throw std::runtime_error(std::string(std::strerror(errno)) + ": '" + path_utf8(path) + "'");
         VkShaderModuleCreateInfo ci{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
         ci.codeSize = bytes;
         ci.pCode = code.data();

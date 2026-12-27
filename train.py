@@ -65,7 +65,7 @@ def prepare_output_and_config(args):
         args.model_path = os.path.join("./output", str(uuid.uuid4())[:10])
     print('Output folder: {}'.format(args.model_path))
     os.makedirs(args.model_path, exist_ok=True)
-    with open(os.path.join(args.model_path, CFG_ARGS_FILENAME), 'w') as config:
+    with open(os.path.join(args.model_path, CFG_ARGS_FILENAME), 'w', encoding="utf-8") as config:
         json.dump(vars(args), config, indent=2)
 
 

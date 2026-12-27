@@ -45,7 +45,7 @@ def print_metrics_table(output_path, all_scenes, iteration):
     method = f"ours_{iteration}"
     print(f"{'scene':<12}{'PSNR':>9}{'SSIM':>9}{'LPIPS':>9}")
     for scene in all_scenes:
-        with open(Path(output_path) / scene / "results.json") as stream:
+        with open(Path(output_path) / scene / "results.json", encoding="utf-8") as stream:
             metrics = json.load(stream)[method]
         print(f"{scene:<12}{float(metrics['PSNR']):>9.3f}{metrics['SSIM']:>9.4f}{metrics['LPIPS']:>9.4f}")
 

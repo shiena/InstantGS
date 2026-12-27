@@ -1,7 +1,10 @@
 """Smoke-test the selected build without importing a different installed extension."""
 
 import io
+import json
+import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -38,4 +41,20 @@ def check_image(fmt):
 
 with ThreadPoolExecutor(2) as workers:
     list(workers.map(check_image, ["PNG", "JPEG"]))
+
+with tempfile.TemporaryDirectory(prefix="写真 中文 한국어 Été Привет عربي 📷 ") as directory:
+    model = Path(directory)
+    iteration = model / "point_cloud/iteration_1"
+    iteration.mkdir(parents=True)
+    (iteration / "point_cloud.ply").touch()
+    (model / "point_cloud/別のフォルダー").mkdir()
+    (model / "config.json").write_text('{"eval": false, "compact_box_mult": 0.25}', encoding="utf-8")
+    cameras = [dict(id=i, img_name=f"撮影 📷 {i+1}", position=[i, 0, 0], rotation=np.eye(3).tolist(),
+                    fx=1, fy=1, width=2, height=2) for i in range(2)]
+    (model / "cameras.json").write_text(json.dumps(cameras, ensure_ascii=False), encoding="utf-8")
+    header = ["ply", "format binary_little_endian 1.0", "element vertex 1",
+              *(f"property float {name}" for name in "xyz"),
+              *(f"property uchar {name}" for name in ("red", "green", "blue")), "end_header", ""]
+    (model / "input.ply").write_bytes("\r\n".join(header).encode("ascii") + bytes(15))
+    subprocess.run([build / "test_paths.exe", model], check=True)
 print(f"PASS: {build.name}, CUDA, PyTorch and threaded image decoding")

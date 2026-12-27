@@ -128,7 +128,7 @@ def parse_scene_jobs(parser, argv, *, parse, check):
 def get_combined_args(parser : ArgumentParser, argv):
     args = parser.parse_args(argv)
     cfgfilepath = os.path.join(args.model_path or "", CFG_ARGS_FILENAME)
-    with open(cfgfilepath) as cfg_file:
+    with open(cfgfilepath, encoding="utf-8") as cfg_file:
         saved = json.load(cfg_file)
     overrides = {name: value for name, value in vars(args).items() if value is not None}
     vars(args).update({"resolution": -1, **saved, **overrides})

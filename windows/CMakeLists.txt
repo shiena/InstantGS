@@ -50,6 +50,9 @@ target_link_libraries(instantgs_cuda_context PRIVATE "${toolkit}/lib/x64/cuda.li
 Python_add_library(instantgs_image_loader MODULE image_loader.cpp)
 target_link_libraries(instantgs_image_loader PRIVATE ole32 windowscodecs)
 
+add_executable(test_paths test_paths.cpp ../viewer/model.cpp)
+target_include_directories(test_paths PRIVATE ../viewer)
+
 execute_process(COMMAND "${Python_EXECUTABLE}" -c
     "import importlib.util; print(next(iter(importlib.util.find_spec('torch').submodule_search_locations)))"
     OUTPUT_VARIABLE torch OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)

@@ -16,7 +16,7 @@ def json_value(value):
 def replace_json(path, data):
     directory, name = os.path.split(path)
     prefix = f".{name.removesuffix('.json')}-"
-    staged = tempfile.NamedTemporaryFile(mode="w", dir=directory, prefix=prefix, delete=False)
+    staged = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, prefix=prefix, delete=False)
     try:
         with staged:
             json.dump(data, staged, indent=True, allow_nan=False)
@@ -29,7 +29,7 @@ def update_results_json(model_path, method, metrics, *, clear_keys=(), replace=F
     path = os.path.join(model_path, "results.json")
     results = {}
     if os.path.isfile(path):
-        with open(path) as current:
+        with open(path, encoding="utf-8") as current:
             results = json.load(current, parse_constant=str)
     if not metrics and method not in results:
         return
@@ -66,7 +66,7 @@ def report_test_scores(model_path, method, names, scores):
     per_view_path = os.path.join(model_path, "per_view.json")
     per_view = {}
     if os.path.isfile(per_view_path):
-        with open(per_view_path) as stream:
+        with open(per_view_path, encoding="utf-8") as stream:
             per_view = json.load(stream, parse_constant=str)
     if scores is not None:
         report_image_scores(model_path, method, scores)

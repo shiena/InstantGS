@@ -62,7 +62,7 @@ class Scene:
             else:
                 points, colors = scene_info.point_cloud
                 dataset_readers.store_ply(input_ply, points, np.rint(colors * 255.0))
-            with open(os.path.join(self.model_path, "cameras.json"), "w") as f:
+            with open(os.path.join(self.model_path, "cameras.json"), "w", encoding="utf-8") as f:
                 json.dump(train.camera_to_json(input_cameras), f)
         self.bg_color = (1, 1, 1) if args.white_background else (0, 0, 0)
         self.background = torch.tensor(self.bg_color, dtype=torch.float32, device=gaussians.get_xyz.device)

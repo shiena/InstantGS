@@ -1,4 +1,5 @@
 #include "model.h"
+#include "paths.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -36,7 +37,7 @@ constexpr int kLlffHold = 8;
 }
 
 std::string read_text(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
+    std::ifstream f(native_path(path), std::ios::binary);
     if (!f) fail_file(errno, path);
     std::ostringstream ss;
     ss << f.rdbuf();
@@ -45,18 +46,17 @@ std::string read_text(const std::string& path) {
 
 // os.path.abspath: absolute and lexically normalised, no symlink resolution.
 std::string abspath(const std::string& p) {
-    fs::path a = fs::path(p).is_absolute() ? fs::path(p) : fs::current_path() / p;
-    std::string s = a.lexically_normal().string();
-    while (s.size() > 1 && s.back() == '/') s.pop_back();
-    return s;
+    auto a = fs::absolute(native_path(p)).lexically_normal();
+    if (!a.has_filename() && a != a.root_path()) a = a.parent_path();
+    return path_utf8(a);
 }
 
 int max_iteration(const std::string& folder) {
-    if (!fs::is_directory(folder)) fail_file(ENOENT, folder);
+    if (!fs::is_directory(native_path(folder))) fail_file(ENOENT, folder);
     int best = -1;
     const std::string prefix = "iteration_";
-    for (const auto& e : fs::directory_iterator(folder)) {
-        const std::string name = e.path().filename().string();
+    for (const auto& e : fs::directory_iterator(native_path(folder))) {
+        const std::string name = path_utf8(e.path().filename());
         if (name.compare(0, prefix.size(), prefix) != 0) continue;
         const std::string tail = name.substr(prefix.size());
         if (tail.empty() || tail.find_first_not_of("0123456789") != std::string::npos) continue;
@@ -112,14 +112,19 @@ struct PlyFile {
     size_t stride = 0;
     int64_t count = -1, exponent_count = -1;
 
-    explicit PlyFile(const std::string& name) : path(name), file(name, std::ios::binary) {
+    explicit PlyFile(const std::string& name) : path(name), file(native_path(name), std::ios::binary) {
         if (!file) fail_file(errno, path);
         std::string line;
-        if (!std::getline(file, line) || line != "ply") fail_value(path, "first line", "ply", line);
-        if (!std::getline(file, line) || line != "format binary_little_endian 1.0")
+        auto next_line = [&]() {
+            if (!std::getline(file, line)) return false;
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            return true;
+        };
+        if (!next_line() || line != "ply") fail_value(path, "first line", "ply", line);
+        if (!next_line() || line != "format binary_little_endian 1.0")
             fail_value(path, "second line", "format binary_little_endian 1.0", line);
         int exponent_props = 0;
-        while (std::getline(file, line)) {
+        while (next_line()) {
             std::istringstream ls(line);
             std::string kind, a, b, extra;
             ls >> kind;

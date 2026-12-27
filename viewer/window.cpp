@@ -1,4 +1,5 @@
 #include "window.h"
+#include "paths.h"
 
 #include <GLFW/glfw3.h>
 
@@ -246,7 +247,7 @@ void run_window(const ModelFolder& model, const PlyGaussians& ply, const WindowS
     panel.gaussians = ply.count;
     panel.camera_count = model.train_cameras.size();
     std::error_code ec;
-    panel.points_available = std::filesystem::is_regular_file(path, ec);
+    panel.points_available = std::filesystem::is_regular_file(native_path(path), ec);
 
     Window window;
     window.init(model, ply, spec);
